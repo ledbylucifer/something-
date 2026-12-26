@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+
+while true; do
+    clear
+
+    # hour and data
+    hora=$(date '+%H:%M:%S')
+    data=$(date '+%d/%m/%Y')
+
+    # volume
+    volume=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null |
+        awk '{printf "%d%%", $2 * 100}')
+
+    # wifi
+    wifi=$(nmcli radio wifi 2>/dev/null)
+
+    # keynmapo
+    keymap=$(setxkbmap -query 2>/dev/null |
+        awk '/layout:/ {print $2}')
+
+    # Worksapces
+    echo "          SYSTEM STATUS"
+    echo
+    printf "TIME       %s\n" "$hora"
+    printf "DATE       %s\n" "$data"
+    printf "VOLUME     %s\n" "${volume:-N/A}"
+    printf "WIFI       %s\n" "${wifi:-UNKNOWN}"
+    printf "KEYMAP     %s\n" "${keymap:-UNKNOWN}"
+
+    echo
+    echo "WORKSPACES"
+
+    while read -r desktop; do
+        count=$(wmctrl -l 2>/dev/null |
+            awk -v d="$desktop" '$2 == d {n++} END {print n+0}')
+
+        printf "%s: %02d\n" "$((desktop + 1))" "$count"
+    done < <(wmctrl -d | awk '{print $1}')
+
+    # Disc
+    disk=$(df -h / | awk 'NR==2 {print $5 " used"}')
+
+    # Memory
+    memory=$(free -h | awk '/^Mem:/ {print $3 " / " $2}')
+
+    echo
+    printf "DISK       %s\n" "$disk"
+    printf "MEMORY     %s\n" "$memory"
+
+    echo
+    echo "Press Q to close"
+
+    # eh
+    read -rsn1 -t 1 key
+    [[ "$key" == "q" || "$key" == "Q" ]] && break
+done
+
+clear
