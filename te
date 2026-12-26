@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+
+STATE="$HOME/.cache/evilwm-windows"
+STACK="$HOME/.cache/evilwm-minimized"
+
+mkdir -p "$HOME/.cache"
+touch "$STATE" "$STACK"
+
+desktop=$(wmctrl -d | awk '$2 == "*" {print $1; exit}')
+
+[ -z "$desktop" ] && exit 1
+
+# Atualizar registro sem alterar a ordem das janelas
+while read -r id desk; do
+    [ -z "$id" ] && continue
+
+    if grep -q " $id$" "$STATE"; then
+        awk -v id="$id" -v d="$desk" \
+            '$2 == id {$1=d} {print}' "$STATE" > "$STATE.tmp"
+        mv "$STATE.tmp" "$STATE"
+    else
+        echo "$desk $id" >> "$STATE"
+    fi
+done < <(wmctrl -l | awk '{print $1, $2}')
+
+# Remover janelas que já foram fechadas
+while read -r desk id; do
+    [ -z "$id" ] && continue
+
+    if ! xdotool getwindowname "$id" >/dev/null 2>&1; then
+        grep -v " $id$" "$STATE" > "$STATE.tmp"
+        mv "$STATE.tmp" "$STATE"
+    fi
+done < "$STATE"
+
+# MINIMIZAR
+if [ "$1" = "minimize" ]; then
+    id=$(xdotool getwindowfocus)
+
+    echo "$desktop $id" >> "$STACK"
+
+    xdotool windowunmap "$id"
+    exit
+fi
+
+# RESTAURAR ÚLTIMA JANELA
+if [ "$1" = "restore" ]; then
+    while [ -s "$STACK" ]; do
+        entry=$(tail -n 1 "$STACK")
+        sed '$d' "$STACK" > "$STACK.tmp"
+        mv "$STACK.tmp" "$STACK"
+
+        read -r desk id <<< "$entry"
+
+        if xdotool getwindowname "$id" >/dev/null 2>&1; then
+            xdotool windowmap "$id"
+            sleep 0.1
+            xdotool mousemove --sync --window "$id" 30 30
+            exit
+        fi
+    done
+
+    exit
+fi
+
+# SELECIONAR JANELA NUMERADA
+number="$1"
+index=$((number - 1))
+
+mapfile -t windows < <(
+    awk -v d="$desktop" '$1 == d {print $2}' "$STATE"
+)
+
+[ "$index" -lt 0 ] && exit 1
+[ "$index" -ge "${#windows[@]}" ] && exit 0
+
+id="${windows[$index]}"
+
+xdotool windowmap "$id"
+sleep 0.1
+xdotool mousemove --sync --window "$id" 30 30
